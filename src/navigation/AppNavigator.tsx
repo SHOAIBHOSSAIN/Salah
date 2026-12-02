@@ -2,10 +2,12 @@ import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import BottomTabNavigator from './BottomTabNavigator';
 import QuranReaderScreen from '../screens/QuranReaderScreen';
 import QiblaScreen from '../screens/QiblaScreen';
+import AboutAppScreen from '../screens/AboutAppScreen';
 
 export type RootStackParamList = {
   Tabs: undefined;
   Qibla: undefined;
+  AboutApp: undefined;
   QuranReader: {
     surahId: number;
     surahName: string;
@@ -35,6 +37,11 @@ export default function AppNavigator(): React.JSX.Element {
       <Stack.Screen
         name="Qibla"
         component={QiblaScreen}
+        options={{ headerShown: false }}
+      />
+      <Stack.Screen
+        name="AboutApp"
+        component={AboutAppScreen}
         options={{ headerShown: false }}
       />
     </Stack.Navigator>

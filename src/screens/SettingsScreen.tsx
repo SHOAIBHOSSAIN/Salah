@@ -265,8 +265,8 @@ export default function SettingsScreen(): React.JSX.Element {
           <SettingRow
             icon="ℹ️"
             title="About App"
-            subtitle="Learn more about this app"
-            onPress={() => showComingSoon('About App')}
+            subtitle="About Salah and its features"
+            onPress={() => rootNavigation?.navigate('AboutApp')}
           />
 
           <View style={styles.separator} />
