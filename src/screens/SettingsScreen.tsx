@@ -1,4 +1,6 @@
 import React, { useState } from 'react';
+import { useNavigation } from '@react-navigation/native';
+import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import {
   Alert,
   ScrollView,
@@ -13,6 +15,7 @@ import { useAppTheme } from '../theme/ThemeContext';
 import type { AppColors } from '../theme/ThemeContext';
 import { COLORS } from '../constants/color';
 import { ARABIC_FONT_SIZE, FONT_SIZE, FONT_WEIGHT } from '../constants/fonts';
+import type { RootStackParamList } from '../navigation/AppNavigator';
 
 type SettingRowProps = {
   icon: string;
@@ -68,6 +71,9 @@ function SettingRow({
 }
 
 export default function SettingsScreen(): React.JSX.Element {
+  const navigation = useNavigation();
+  const rootNavigation =
+    navigation.getParent<NativeStackNavigationProp<RootStackParamList>>();
   const { isDark, setDarkMode, arabicFontSize, setArabicFontSize, colors } = useAppTheme();
   const styles = createStyles(colors);
   const [notifications, setNotifications] = useState(true);
@@ -179,8 +185,8 @@ export default function SettingsScreen(): React.JSX.Element {
           <SettingRow
             icon="🧭"
             title="Qibla Direction"
-            subtitle="Configure Qibla settings"
-            onPress={() => showComingSoon('Qibla Direction')}
+            subtitle="Find the direction to the Kaaba"
+            onPress={() => rootNavigation?.navigate('Qibla')}
           />
 
           <View style={styles.separator} />

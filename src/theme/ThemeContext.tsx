@@ -21,7 +21,7 @@ const ThemeContext = createContext<ThemeContextValue | undefined>(undefined);
 export function ThemeProvider({ children }: React.PropsWithChildren): React.JSX.Element {
   const systemScheme = useColorScheme();
   const [isDark, setIsDark] = useState(systemScheme === 'dark');
-  const [arabicFontSize, setArabicFontSizeState] = useState(ARABIC_FONT_SIZE.default);
+  const [arabicFontSize, setArabicFontSizeState] = useState<number>(ARABIC_FONT_SIZE.default);
 
   useEffect(() => {
     let isActive = true;
