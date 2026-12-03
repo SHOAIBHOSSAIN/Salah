@@ -7,38 +7,45 @@ import {
   Text,
   View,
 } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { usePrayerTimes } from '../hooks/usePrayerTimes';
 import { PRAYER_NAMES } from '../types/Interface';
+import { useAppTheme } from '../theme/ThemeContext';
+import type { AppColors } from '../theme/ThemeContext';
+import { COLORS } from '../constants/color';
+import { FONT_SIZE, FONT_WEIGHT } from '../constants/fonts';
 
 export default function PrayerTimesScreen(): React.JSX.Element {
+  const { colors } = useAppTheme();
+  const styles = createStyles(colors);
   const { today, loading, error, refresh } = usePrayerTimes();
 
   if (loading && !today) {
     return (
-      <View style={styles.center}>
+      <SafeAreaView style={styles.center} edges={['top', 'left', 'right']}>
         <View style={styles.loadingIcon}>
           <Text style={styles.mosqueIcon}>☪</Text>
         </View>
-        <ActivityIndicator size="large" color="#0F766E" />
+        <ActivityIndicator size="large" color={colors.accent} />
         <Text style={styles.loadingText}>Fetching prayer times...</Text>
-      </View>
+      </SafeAreaView>
     );
   }
 
   if (error && !today) {
     return (
-      <View style={styles.center}>
+      <SafeAreaView style={styles.center} edges={['top', 'left', 'right']}>
         <View style={styles.errorIcon}>
           <Text style={styles.errorIconText}>!</Text>
         </View>
         <Text style={styles.errorTitle}>Something went wrong</Text>
         <Text style={styles.errorText}>{error}</Text>
-      </View>
+      </SafeAreaView>
     );
   }
 
   return (
-    <View style={styles.screen}>
+    <SafeAreaView style={styles.screen} edges={['top', 'left', 'right']}>
       <ScrollView
         showsVerticalScrollIndicator={false}
         contentContainerStyle={styles.container}
@@ -46,40 +53,32 @@ export default function PrayerTimesScreen(): React.JSX.Element {
           <RefreshControl
             refreshing={loading}
             onRefresh={refresh}
-            tintColor="#0F766E"
-            colors={['#0F766E']}
+            tintColor={colors.accent}
+            colors={[colors.accent]}
           />
         }
       >
-        {/* Header */}
         <View style={styles.header}>
           <View>
             <Text style={styles.greeting}>Today's Prayers</Text>
-            <Text style={styles.subtitle}>
-              May your prayers bring peace
-            </Text>
+            <Text style={styles.subtitle}>May your prayers bring peace</Text>
           </View>
-
           <View style={styles.iconCircle}>
             <Text style={styles.iconText}>☪</Text>
           </View>
         </View>
 
-        {/* Date Card */}
         <View style={styles.dateCard}>
           <View style={styles.calendarIcon}>
             <Text style={styles.calendarText}>☷</Text>
           </View>
-
           <View>
             <Text style={styles.dateLabel}>TODAY</Text>
             <Text style={styles.dateText}>{today?.date}</Text>
           </View>
         </View>
 
-        {/* Prayer Times */}
         <Text style={styles.sectionTitle}>Prayer Times</Text>
-
         <View style={styles.prayerCard}>
           {PRAYER_NAMES.map((name, index) => (
             <View
@@ -93,253 +92,204 @@ export default function PrayerTimesScreen(): React.JSX.Element {
                 <View style={styles.prayerDot} />
                 <Text style={styles.prayerName}>{name}</Text>
               </View>
-
-              <Text style={styles.prayerTime}>
-                {today?.timings[name]}
-              </Text>
+              <Text style={styles.prayerTime}>{today?.timings[name]}</Text>
             </View>
           ))}
         </View>
 
         {loading && today && (
           <View style={styles.updating}>
-            <ActivityIndicator size="small" color="#0F766E" />
+            <ActivityIndicator size="small" color={colors.accent} />
             <Text style={styles.updatingText}>Updating prayer times...</Text>
           </View>
         )}
       </ScrollView>
-    </View>
+    </SafeAreaView>
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (colors: AppColors) => StyleSheet.create({
   screen: {
     flex: 1,
-    backgroundColor: '#F5F8F7',
+    backgroundColor: colors.background,
   },
-
   container: {
     padding: 20,
-    // paddingBottom: 40,
   },
-
   center: {
     flex: 1,
     justifyContent: 'center',
     alignItems: 'center',
     paddingHorizontal: 30,
-    backgroundColor: '#F5F8F7',
+    backgroundColor: colors.background,
   },
-
-  // Header
   header: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     marginBottom: 22,
   },
-
   greeting: {
-    fontSize: 28,
-    fontWeight: '800',
-    color: '#12312E',
-    letterSpacing: -0.5,
+    fontSize: FONT_SIZE.greeting,
+    fontWeight: FONT_WEIGHT.extraBold,
+    color: colors.text,
   },
-
   subtitle: {
     marginTop: 5,
-    fontSize: 14,
-    color: '#71807D',
+    fontSize: FONT_SIZE.body,
+    color: colors.textMuted,
   },
-
   iconCircle: {
     width: 48,
     height: 48,
     borderRadius: 24,
-    backgroundColor: '#DCEFEA',
+    backgroundColor: colors.accentSoft,
     justifyContent: 'center',
     alignItems: 'center',
   },
-
   iconText: {
-    fontSize: 24,
-    color: '#0F766E',
+    fontSize: FONT_SIZE.largeIcon,
+    color: colors.accent,
   },
-
-  // Date
   dateCard: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#0F766E',
+    backgroundColor: COLORS.brand,
     borderRadius: 18,
     padding: 18,
     marginBottom: 28,
-
-    shadowColor: '#0F766E',
-    shadowOffset: {
-      width: 0,
-      height: 6,
-    },
+    shadowColor: COLORS.brand,
+    shadowOffset: { width: 0, height: 6 },
     shadowOpacity: 0.18,
     shadowRadius: 10,
     elevation: 5,
   },
-
   calendarIcon: {
     width: 44,
     height: 44,
     borderRadius: 13,
-    backgroundColor: 'rgba(255,255,255,0.16)',
+    backgroundColor: COLORS.brandOverlay,
     justifyContent: 'center',
     alignItems: 'center',
     marginRight: 14,
   },
-
   calendarText: {
-    color: '#FFFFFF',
-    fontSize: 22,
+    color: COLORS.white,
+    fontSize: FONT_SIZE.cardTitle,
   },
-
   dateLabel: {
-    fontSize: 11,
-    fontWeight: '700',
-    letterSpacing: 1.2,
-    color: '#BDE5DE',
+    fontSize: FONT_SIZE.caption,
+    fontWeight: FONT_WEIGHT.bold,
+    color: COLORS.brandTextMuted,
     marginBottom: 3,
   },
-
   dateText: {
-    fontSize: 16,
-    fontWeight: '600',
-    color: '#FFFFFF',
+    fontSize: FONT_SIZE.button,
+    fontWeight: FONT_WEIGHT.semibold,
+    color: COLORS.white,
   },
-
-  // Section
   sectionTitle: {
-    fontSize: 19,
-    fontWeight: '700',
-    color: '#12312E',
+    fontSize: FONT_SIZE.sectionTitle,
+    fontWeight: FONT_WEIGHT.bold,
+    color: colors.text,
     marginBottom: 12,
   },
-
-  // Prayer card
   prayerCard: {
-    backgroundColor: '#FFFFFF',
+    backgroundColor: colors.surface,
     borderRadius: 18,
     paddingHorizontal: 18,
-
-    shadowColor: '#12312E',
-    shadowOffset: {
-      width: 0,
-      height: 3,
-    },
+    shadowColor: colors.text,
+    shadowOffset: { width: 0, height: 3 },
     shadowOpacity: 0.06,
     shadowRadius: 10,
     elevation: 2,
   },
-
   row: {
     minHeight: 64,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: '#E5EAE8',
+    borderBottomColor: colors.border,
   },
-
   lastRow: {
     borderBottomWidth: 0,
   },
-
   prayerInfo: {
     flexDirection: 'row',
     alignItems: 'center',
   },
-
   prayerDot: {
     width: 8,
     height: 8,
     borderRadius: 4,
-    backgroundColor: '#0F766E',
+    backgroundColor: colors.accent,
     marginRight: 13,
   },
-
   prayerName: {
-    fontSize: 17,
-    fontWeight: '600',
-    color: '#263B38',
+    fontSize: FONT_SIZE.row,
+    fontWeight: FONT_WEIGHT.semibold,
+    color: colors.textSecondary,
   },
-
   prayerTime: {
-    fontSize: 17,
-    fontWeight: '700',
-    color: '#0F766E',
+    fontSize: FONT_SIZE.row,
+    fontWeight: FONT_WEIGHT.bold,
+    color: colors.accent,
     fontVariant: ['tabular-nums'],
   },
-
-  // Loading
   loadingIcon: {
     width: 70,
     height: 70,
     borderRadius: 35,
-    backgroundColor: '#DCEFEA',
+    backgroundColor: colors.accentSoft,
     justifyContent: 'center',
     alignItems: 'center',
     marginBottom: 20,
   },
-
   mosqueIcon: {
-    fontSize: 34,
-    color: '#0F766E',
+    fontSize: FONT_SIZE.loadingIcon,
+    color: colors.accent,
   },
-
   loadingText: {
     marginTop: 12,
-    color: '#687875',
-    fontSize: 15,
+    color: colors.textMuted,
+    fontSize: FONT_SIZE.input,
   },
-
-  // Error
   errorIcon: {
     width: 60,
     height: 60,
     borderRadius: 30,
-    backgroundColor: '#FDE8E7',
+    backgroundColor: colors.surfaceRaised,
     justifyContent: 'center',
     alignItems: 'center',
     marginBottom: 16,
   },
-
   errorIconText: {
-    fontSize: 28,
-    fontWeight: '800',
-    color: '#C0392B',
+    fontSize: FONT_SIZE.greeting,
+    fontWeight: FONT_WEIGHT.extraBold,
+    color: COLORS.danger,
   },
-
   errorTitle: {
-    fontSize: 19,
-    fontWeight: '700',
-    color: '#263B38',
+    fontSize: FONT_SIZE.sectionTitle,
+    fontWeight: FONT_WEIGHT.bold,
+    color: colors.textSecondary,
     marginBottom: 8,
   },
-
   errorText: {
-    color: '#7A8582',
-    fontSize: 14,
+    color: colors.textMuted,
+    fontSize: FONT_SIZE.body,
     lineHeight: 21,
     textAlign: 'center',
   },
-
   updating: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     marginTop: 18,
   },
-
   updatingText: {
     marginLeft: 8,
-    color: '#71807D',
-    fontSize: 13,
+    color: colors.textMuted,
+    fontSize: FONT_SIZE.secondary,
   },
 });

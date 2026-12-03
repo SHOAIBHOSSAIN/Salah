@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   FlatList,
@@ -7,9 +7,17 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import type { ListViewToken } from '@react-native/virtualized-lists';
 import { useNavigation, useRoute } from '@react-navigation/native';
 import type { NativeStackNavigationProp, NativeStackScreenProps } from '@react-navigation/native-stack';
 import type { RootStackParamList } from '../navigation/AppNavigator';
+import { useAppTheme } from '../theme/ThemeContext';
+import type { AppColors } from '../theme/ThemeContext';
+import { COLORS } from '../constants/color';
+import { FONT_SIZE, FONT_WEIGHT } from '../constants/fonts';
+import { saveLastRead } from '../services/quranProgress';
+import type { QuranReadingPosition } from '../services/quranProgress';
 
 type ReaderProps = NativeStackScreenProps<RootStackParamList, 'QuranReader'>;
 type Verse = { number: number; text: string };
@@ -22,11 +30,59 @@ const SURAH_URL =
 
 export default function QuranReaderScreen(): React.JSX.Element {
   const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
+  const { colors, arabicFontSize } = useAppTheme();
+  const styles = createStyles(colors, arabicFontSize);
   const { params } = useRoute<ReaderProps['route']>();
   const [verses, setVerses] = useState<Verse[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState(false);
   const [loadAttempt, setLoadAttempt] = useState(0);
+  const listRef = useRef<FlatList<Verse>>(null);
+  const restoredPosition = useRef(false);
+  const positionRef = useRef({ params, isLoading, restoredPosition: false });
+  positionRef.current = { params, isLoading, restoredPosition: restoredPosition.current };
+  const viewabilityConfig = useRef({ itemVisiblePercentThreshold: 40 }).current;
+
+  const onViewableItemsChanged = useRef(
+    ({ viewableItems }: { viewableItems: ListViewToken[] }) => {
+      const current = positionRef.current;
+      if (current.isLoading || !current.restoredPosition) {
+        return;
+      }
+
+      const firstVisibleVerse = viewableItems
+        .filter(token => token.isViewable && token.item)
+        .map(token => token.item as Verse)
+        .sort((first, second) => first.number - second.number)[0];
+
+      if (!firstVisibleVerse) {
+        return;
+      }
+
+      const position: QuranReadingPosition = {
+        surahId: current.params.surahId,
+        surahName: current.params.surahName,
+        arabicName: current.params.arabicName,
+        verses: current.params.verses,
+        revelationType: current.params.revelationType,
+        verseNumber: firstVisibleVerse.number,
+      };
+      void saveLastRead(position).catch(() => undefined);
+    },
+  ).current;
+
+  const restoreReadingPosition = useCallback(() => {
+    if (isLoading || verses.length === 0 || restoredPosition.current) {
+      return;
+    }
+
+    const index = Math.min(Math.max(params.startVerse - 1, 0), verses.length - 1);
+    restoredPosition.current = true;
+    positionRef.current.restoredPosition = true;
+    if (index > 0) {
+      listRef.current?.scrollToIndex({ index, animated: false, viewPosition: 0 });
+    }
+  }, [isLoading, params.startVerse, verses.length]);
 
   useEffect(() => {
     let isActive = true;
@@ -59,6 +115,8 @@ export default function QuranReaderScreen(): React.JSX.Element {
         }
 
         if (isActive) {
+          restoredPosition.current = false;
+          positionRef.current.restoredPosition = false;
           setVerses(fetchedVerses);
         }
       } catch {
@@ -78,6 +136,11 @@ export default function QuranReaderScreen(): React.JSX.Element {
     };
   }, [loadAttempt, params.surahId]);
 
+  useEffect(() => {
+    const frame = requestAnimationFrame(restoreReadingPosition);
+    return () => cancelAnimationFrame(frame);
+  }, [restoreReadingPosition]);
+
   const renderVerse = ({ item }: { item: Verse }) => (
     <View style={styles.verseRow}>
       <Text style={styles.verseText}>{item.text}</Text>
@@ -88,13 +151,26 @@ export default function QuranReaderScreen(): React.JSX.Element {
   );
 
   return (
-    <View style={styles.screen}>
+    <SafeAreaView style={styles.screen}>
       <FlatList
+        ref={listRef}
         data={verses}
         keyExtractor={item => item.number.toString()}
         renderItem={renderVerse}
         contentContainerStyle={styles.content}
         showsVerticalScrollIndicator={false}
+        onContentSizeChange={restoreReadingPosition}
+        onViewableItemsChanged={onViewableItemsChanged}
+        viewabilityConfig={viewabilityConfig}
+        onScrollToIndexFailed={({ index, averageItemLength }) => {
+          listRef.current?.scrollToOffset({
+            offset: averageItemLength * index,
+            animated: false,
+          });
+          requestAnimationFrame(() => {
+            listRef.current?.scrollToIndex({ index, animated: false, viewPosition: 0 });
+          });
+        }}
         ListHeaderComponent={
           <>
             <View style={styles.navigationHeader}>
@@ -127,7 +203,7 @@ export default function QuranReaderScreen(): React.JSX.Element {
         ListEmptyComponent={
           <View style={styles.emptyState}>
             {isLoading ? (
-              <ActivityIndicator color="#0F766E" />
+              <ActivityIndicator color={colors.accent} />
             ) : loadError ? (
               <>
                 <Text style={styles.emptyTitle}>Could not load verses</Text>
@@ -143,14 +219,14 @@ export default function QuranReaderScreen(): React.JSX.Element {
           </View>
         }
       />
-    </View>
+    </SafeAreaView>
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (colors: AppColors, arabicFontSize: number) => StyleSheet.create({
   screen: {
     flex: 1,
-    backgroundColor: '#F5F8F7',
+    backgroundColor: colors.background,
   },
   content: {
     paddingHorizontal: 20,
@@ -169,14 +245,14 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   backIcon: {
-    color: '#12312E',
-    fontSize: 36,
+    color: colors.text,
+    fontSize: FONT_SIZE.backIcon,
     lineHeight: 40,
   },
   headerLabel: {
-    color: '#71807D',
-    fontSize: 12,
-    fontWeight: '700',
+    color: colors.textMuted,
+    fontSize: FONT_SIZE.small,
+    fontWeight: FONT_WEIGHT.bold,
     letterSpacing: 1,
   },
   headerSpacer: {
@@ -187,21 +263,21 @@ const styles = StyleSheet.create({
     paddingVertical: 28,
     marginBottom: 22,
     borderBottomWidth: 1,
-    borderBottomColor: '#DDE7E4',
+    borderBottomColor: colors.border,
   },
   surahName: {
-    color: '#12312E',
-    fontSize: 25,
-    fontWeight: '800',
+    color: colors.text,
+    fontSize: FONT_SIZE.headerIcon,
+    fontWeight: FONT_WEIGHT.extraBold,
   },
   arabicName: {
-    color: '#0F766E',
-    fontSize: 28,
+    color: colors.accent,
+    fontSize: arabicFontSize,
     marginTop: 10,
   },
   surahMeta: {
-    color: '#71807D',
-    fontSize: 13,
+    color: colors.textMuted,
+    fontSize: FONT_SIZE.secondary,
     marginTop: 10,
   },
   versesHeading: {
@@ -211,26 +287,26 @@ const styles = StyleSheet.create({
     marginBottom: 8,
   },
   versesHeadingText: {
-    color: '#12312E',
-    fontSize: 18,
-    fontWeight: '700',
+    color: colors.text,
+    fontSize: FONT_SIZE.section,
+    fontWeight: FONT_WEIGHT.bold,
   },
   versesCount: {
-    color: '#8A9995',
-    fontSize: 13,
+    color: colors.textMuted,
+    fontSize: FONT_SIZE.secondary,
   },
   verseRow: {
     flexDirection: 'row',
     alignItems: 'flex-start',
     paddingVertical: 20,
     borderBottomWidth: 1,
-    borderBottomColor: '#E1EAE7',
+    borderBottomColor: colors.border,
   },
   verseText: {
     flex: 1,
-    color: '#263B38',
-    fontSize: 27,
-    lineHeight: 52,
+    color: colors.textSecondary,
+    fontSize: arabicFontSize,
+    lineHeight: Math.round(arabicFontSize * 1.9),
     textAlign: 'right',
     writingDirection: 'rtl',
   },
@@ -240,27 +316,27 @@ const styles = StyleSheet.create({
     borderRadius: 16,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: '#DCEFEA',
+    backgroundColor: colors.accentSoft,
     marginLeft: 12,
     marginTop: 7,
   },
   verseNumberText: {
-    color: '#0F766E',
-    fontSize: 12,
-    fontWeight: '700',
+    color: colors.accent,
+    fontSize: FONT_SIZE.small,
+    fontWeight: FONT_WEIGHT.bold,
   },
   emptyState: {
     alignItems: 'center',
     paddingVertical: 40,
   },
   emptyTitle: {
-    color: '#52635F',
-    fontSize: 17,
-    fontWeight: '700',
+    color: colors.textSecondary,
+    fontSize: FONT_SIZE.row,
+    fontWeight: FONT_WEIGHT.bold,
   },
   emptyText: {
-    color: '#8A9995',
-    fontSize: 13,
+    color: colors.textMuted,
+    fontSize: FONT_SIZE.secondary,
     marginTop: 6,
   },
   retryButton: {
@@ -268,11 +344,11 @@ const styles = StyleSheet.create({
     paddingHorizontal: 18,
     paddingVertical: 9,
     borderRadius: 10,
-    backgroundColor: '#0F766E',
+    backgroundColor: COLORS.brand,
   },
   retryButtonText: {
-    color: '#FFFFFF',
-    fontSize: 14,
-    fontWeight: '700',
+    color: COLORS.white,
+    fontSize: FONT_SIZE.body,
+    fontWeight: FONT_WEIGHT.bold,
   },
 });

@@ -1,5 +1,5 @@
-import React, { useEffect, useMemo, useState } from 'react';
-import { useNavigation } from '@react-navigation/native';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { useFocusEffect, useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import {
   ActivityIndicator,
@@ -10,7 +10,14 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import type { RootStackParamList } from '../navigation/AppNavigator';
+import { useAppTheme } from '../theme/ThemeContext';
+import type { AppColors } from '../theme/ThemeContext';
+import { COLORS } from '../constants/color';
+import { FONT_SIZE, FONT_WEIGHT } from '../constants/fonts';
+import { loadLastRead, saveLastRead } from '../services/quranProgress';
+import type { QuranReadingPosition } from '../services/quranProgress';
 
 type Surah = {
   id: number;
@@ -33,11 +40,29 @@ const SURAHS_URL =
 
 export default function QuranScreen(): React.JSX.Element {
   const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
+  const { colors } = useAppTheme();
+  const styles = createStyles(colors);
   const [search, setSearch] = useState('');
   const [surahs, setSurahs] = useState<Surah[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState(false);
   const [loadAttempt, setLoadAttempt] = useState(0);
+  const [lastRead, setLastRead] = useState<QuranReadingPosition | null>(null);
+
+  useFocusEffect(
+    useCallback(() => {
+      let isActive = true;
+      loadLastRead().then(position => {
+        if (isActive) {
+          setLastRead(position);
+        }
+      });
+
+      return () => {
+        isActive = false;
+      };
+    }, []),
+  );
 
   useEffect(() => {
     let isActive = true;
@@ -101,21 +126,50 @@ export default function QuranScreen(): React.JSX.Element {
     });
   }, [search, surahs]);
 
-  const handleSurahPress = (surah: Surah) => {
-    navigation.navigate('QuranReader', {
+  const openSurah = async (surah: Surah, verseNumber = 1) => {
+    const startVerse = Math.min(Math.max(verseNumber, 1), surah.verses);
+    const position: QuranReadingPosition = {
       surahId: surah.id,
       surahName: surah.name,
       arabicName: surah.arabicName,
       verses: surah.verses,
       revelationType: surah.type,
+      verseNumber: startVerse,
+    };
+
+    try {
+      await saveLastRead(position);
+    } catch {
+      // Keep navigation available if local storage is unavailable.
+    }
+
+    setLastRead(position);
+    navigation.navigate('QuranReader', {
+      ...position,
+      startVerse,
     });
   };
+
+  const handleLastReadPress = () => {
+    if (lastRead) {
+      navigation.navigate('QuranReader', {
+        ...lastRead,
+        startVerse: lastRead.verseNumber,
+      });
+    } else if (surahs.length > 0) {
+      void openSurah(surahs[0]);
+    }
+  };
+
+  const progress = lastRead
+    ? Math.min((lastRead.verseNumber / lastRead.verses) * 100, 100)
+    : 0;
 
   const renderSurah = ({ item }: { item: Surah }) => (
     <TouchableOpacity
       style={styles.surahCard}
       activeOpacity={0.75}
-      onPress={() => handleSurahPress(item)}
+      onPress={() => void openSurah(item)}
     >
       {/* Number */}
       <View style={styles.numberContainer}>
@@ -143,7 +197,7 @@ export default function QuranScreen(): React.JSX.Element {
   );
 
   return (
-    <View style={styles.screen}>
+    <SafeAreaView style={styles.screen} edges={['top', 'left', 'right']}>
       <FlatList
         data={filteredSurahs}
         keyExtractor={item => item.id.toString()}
@@ -171,6 +225,13 @@ export default function QuranScreen(): React.JSX.Element {
             <TouchableOpacity
               style={styles.lastReadCard}
               activeOpacity={0.85}
+              onPress={handleLastReadPress}
+              accessibilityRole="button"
+              accessibilityLabel={
+                lastRead
+                  ? `Continue reading ${lastRead.surahName}, verse ${lastRead.verseNumber}`
+                  : 'Choose a Surah to begin reading'
+              }
             >
               <View style={styles.lastReadContent}>
                 <Text style={styles.lastReadLabel}>
@@ -178,11 +239,13 @@ export default function QuranScreen(): React.JSX.Element {
                 </Text>
 
                 <Text style={styles.lastReadTitle}>
-                  Al-Baqarah
+                  {lastRead?.surahName ?? 'Start reading'}
                 </Text>
 
                 <Text style={styles.lastReadVerse}>
-                  Verse 255
+                  {lastRead
+                    ? `Verse ${lastRead.verseNumber} of ${lastRead.verses}`
+                    : 'Tap to choose a Surah'}
                 </Text>
               </View>
 
@@ -193,11 +256,11 @@ export default function QuranScreen(): React.JSX.Element {
               {/* Progress */}
               <View style={styles.progressWrapper}>
                 <View style={styles.progressTrack}>
-                  <View style={styles.progressValue} />
+                  <View style={[styles.progressValue, { width: `${progress}%` }]} />
                 </View>
 
                 <Text style={styles.progressText}>
-                  Continue reading
+                  {lastRead ? 'Continue reading' : 'Open the Surah list'}
                 </Text>
               </View>
             </TouchableOpacity>
@@ -210,7 +273,7 @@ export default function QuranScreen(): React.JSX.Element {
                 value={search}
                 onChangeText={setSearch}
                 placeholder="Search Surah..."
-                placeholderTextColor="#94A19E"
+                placeholderTextColor={colors.textMuted}
                 style={styles.searchInput}
                 returnKeyType="search"
               />
@@ -238,7 +301,7 @@ export default function QuranScreen(): React.JSX.Element {
         ListEmptyComponent={
           <View style={styles.emptyContainer}>
             {isLoading ? (
-              <ActivityIndicator color="#0F766E" />
+              <ActivityIndicator color={colors.accent} />
             ) : loadError ? (
               <>
                 <Text style={styles.emptyTitle}>Could not load Surahs</Text>
@@ -260,14 +323,14 @@ export default function QuranScreen(): React.JSX.Element {
           </View>
         }
       />
-    </View>
+    </SafeAreaView>
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (colors: AppColors) => StyleSheet.create({
   screen: {
     flex: 1,
-    backgroundColor: '#F5F8F7',
+    backgroundColor: colors.background,
   },
 
   content: {
@@ -284,16 +347,16 @@ const styles = StyleSheet.create({
   },
 
   title: {
-    fontSize: 30,
-    fontWeight: '800',
-    color: '#12312E',
+    fontSize: FONT_SIZE.pageTitle,
+    fontWeight: FONT_WEIGHT.extraBold,
+    color: colors.text,
     letterSpacing: -0.5,
   },
 
   subtitle: {
     marginTop: 5,
-    fontSize: 14,
-    color: '#71807D',
+    fontSize: FONT_SIZE.body,
+    color: colors.textMuted,
   },
 
   headerIcon: {
@@ -302,12 +365,12 @@ const styles = StyleSheet.create({
     borderRadius: 25,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: '#DCEFEA',
+    backgroundColor: colors.accentSoft,
   },
 
   headerIconText: {
-    fontSize: 25,
-    color: '#0F766E',
+    fontSize: FONT_SIZE.headerIcon,
+    color: colors.accent,
   },
 
   // Last Read
@@ -315,10 +378,10 @@ const styles = StyleSheet.create({
     minHeight: 150,
     padding: 20,
     borderRadius: 20,
-    backgroundColor: '#0F766E',
+    backgroundColor: COLORS.brand,
     marginBottom: 20,
 
-    shadowColor: '#0F766E',
+    shadowColor: COLORS.brand,
     shadowOffset: {
       width: 0,
       height: 6,
@@ -333,22 +396,22 @@ const styles = StyleSheet.create({
   },
 
   lastReadLabel: {
-    color: '#BDE5DE',
-    fontSize: 11,
-    fontWeight: '800',
+    color: COLORS.brandTextMuted,
+    fontSize: FONT_SIZE.caption,
+    fontWeight: FONT_WEIGHT.extraBold,
     letterSpacing: 1.2,
   },
 
   lastReadTitle: {
-    color: '#FFFFFF',
-    fontSize: 22,
-    fontWeight: '800',
+    color: COLORS.white,
+    fontSize: FONT_SIZE.cardTitle,
+    fontWeight: FONT_WEIGHT.extraBold,
     marginTop: 5,
   },
 
   lastReadVerse: {
-    color: '#D7EEEA',
-    fontSize: 13,
+    color: COLORS.brandTextSecondary,
+    fontSize: FONT_SIZE.secondary,
     marginTop: 3,
   },
 
@@ -359,14 +422,14 @@ const styles = StyleSheet.create({
     width: 46,
     height: 46,
     borderRadius: 23,
-    backgroundColor: 'rgba(255,255,255,0.16)',
+    backgroundColor: COLORS.brandOverlay,
     alignItems: 'center',
     justifyContent: 'center',
   },
 
   continueIcon: {
-    color: '#FFFFFF',
-    fontSize: 16,
+    color: COLORS.white,
+    fontSize: FONT_SIZE.button,
     marginLeft: 2,
   },
 
@@ -377,20 +440,20 @@ const styles = StyleSheet.create({
   progressTrack: {
     height: 5,
     borderRadius: 3,
-    backgroundColor: 'rgba(255,255,255,0.2)',
+    backgroundColor: COLORS.brandOverlaySoft,
     overflow: 'hidden',
   },
 
   progressValue: {
     width: '38%',
     height: '100%',
-    backgroundColor: '#FFFFFF',
+    backgroundColor: COLORS.white,
     borderRadius: 3,
   },
 
   progressText: {
-    color: '#D7EEEA',
-    fontSize: 11,
+    color: COLORS.brandTextSecondary,
+    fontSize: FONT_SIZE.caption,
     marginTop: 7,
   },
 
@@ -399,12 +462,12 @@ const styles = StyleSheet.create({
     height: 52,
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#FFFFFF',
+    backgroundColor: colors.surface,
     borderRadius: 15,
     paddingHorizontal: 15,
     marginBottom: 25,
 
-    shadowColor: '#12312E',
+    shadowColor: colors.text,
     shadowOffset: {
       width: 0,
       height: 2,
@@ -415,21 +478,21 @@ const styles = StyleSheet.create({
   },
 
   searchIcon: {
-    fontSize: 25,
-    color: '#71807D',
+    fontSize: FONT_SIZE.headerIcon,
+    color: colors.textMuted,
     marginRight: 8,
   },
 
   searchInput: {
     flex: 1,
     height: '100%',
-    fontSize: 15,
-    color: '#263B38',
+    fontSize: FONT_SIZE.input,
+    color: colors.textSecondary,
   },
 
   clearButton: {
-    fontSize: 25,
-    color: '#94A19E',
+    fontSize: FONT_SIZE.headerIcon,
+    color: colors.textMuted,
     paddingLeft: 8,
   },
 
@@ -442,14 +505,14 @@ const styles = StyleSheet.create({
   },
 
   sectionTitle: {
-    fontSize: 19,
-    fontWeight: '700',
-    color: '#12312E',
+    fontSize: FONT_SIZE.sectionTitle,
+    fontWeight: FONT_WEIGHT.bold,
+    color: colors.text,
   },
 
   sectionCount: {
-    fontSize: 12,
-    color: '#8A9995',
+    fontSize: FONT_SIZE.small,
+    color: colors.textMuted,
   },
 
   // Surah
@@ -457,12 +520,12 @@ const styles = StyleSheet.create({
     minHeight: 82,
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#FFFFFF',
+    backgroundColor: colors.surface,
     borderRadius: 16,
     paddingHorizontal: 15,
     marginBottom: 10,
 
-    shadowColor: '#12312E',
+    shadowColor: colors.text,
     shadowOffset: {
       width: 0,
       height: 2,
@@ -478,14 +541,14 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: '#E7F3F0',
+    backgroundColor: colors.accentSoft,
     marginRight: 13,
   },
 
   numberText: {
-    fontSize: 14,
-    fontWeight: '700',
-    color: '#0F766E',
+    fontSize: FONT_SIZE.body,
+    fontWeight: FONT_WEIGHT.bold,
+    color: colors.accent,
   },
 
   surahInfo: {
@@ -493,15 +556,9 @@ const styles = StyleSheet.create({
   },
 
   surahName: {
-    fontSize: 16,
-    fontWeight: '700',
-    color: '#263B38',
-  },
-
-  meaning: {
-    fontSize: 12,
-    color: '#7A8985',
-    marginTop: 2,
+    fontSize: FONT_SIZE.button,
+    fontWeight: FONT_WEIGHT.bold,
+    color: colors.textSecondary,
   },
 
   metaRow: {
@@ -511,21 +568,21 @@ const styles = StyleSheet.create({
   },
 
   metaText: {
-    fontSize: 10,
-    color: '#9AA5A2',
+    fontSize: FONT_SIZE.tiny,
+    color: colors.textMuted,
   },
 
   dot: {
     width: 3,
     height: 3,
     borderRadius: 2,
-    backgroundColor: '#AAB5B2',
+    backgroundColor: colors.border,
     marginHorizontal: 6,
   },
 
   arabicName: {
-    fontSize: 19,
-    color: '#0F766E',
+    fontSize: FONT_SIZE.sectionTitle,
+    color: colors.accent,
     marginLeft: 8,
   },
 
@@ -536,21 +593,21 @@ const styles = StyleSheet.create({
   },
 
   emptyIcon: {
-    fontSize: 40,
-    color: '#B3C3BF',
+    fontSize: FONT_SIZE.largeDisplay,
+    color: colors.textMuted,
   },
 
   emptyTitle: {
     marginTop: 12,
-    fontSize: 17,
-    fontWeight: '700',
-    color: '#52635F',
+    fontSize: FONT_SIZE.row,
+    fontWeight: FONT_WEIGHT.bold,
+    color: colors.textSecondary,
   },
 
   emptyText: {
     marginTop: 5,
-    fontSize: 13,
-    color: '#8A9995',
+    fontSize: FONT_SIZE.secondary,
+    color: colors.textMuted,
   },
 
   retryButton: {
@@ -558,12 +615,12 @@ const styles = StyleSheet.create({
     paddingHorizontal: 18,
     paddingVertical: 9,
     borderRadius: 10,
-    backgroundColor: '#0F766E',
+    backgroundColor: COLORS.brand,
   },
 
   retryButtonText: {
-    color: '#FFFFFF',
-    fontSize: 14,
-    fontWeight: '700',
+    color: COLORS.white,
+    fontSize: FONT_SIZE.body,
+    fontWeight: FONT_WEIGHT.bold,
   },
 });
