@@ -18,6 +18,7 @@ import { COLORS } from '../constants/color';
 import { FONT_SIZE, FONT_WEIGHT } from '../constants/fonts';
 import { saveLastRead } from '../services/quranProgress';
 import type { QuranReadingPosition } from '../services/quranProgress';
+import { fetchBengaliTranslation } from '../services/bengaliQuranTranslation';
 
 type ReaderProps = NativeStackScreenProps<RootStackParamList, 'QuranReader'>;
 type Verse = { number: number; text: string };
@@ -37,6 +38,9 @@ export default function QuranReaderScreen(): React.JSX.Element {
   const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState(false);
   const [loadAttempt, setLoadAttempt] = useState(0);
+  const [bengaliMeanings, setBengaliMeanings] = useState<Record<number, string>>({});
+  const [translationError, setTranslationError] = useState(false);
+  const [translationAttempt, setTranslationAttempt] = useState(0);
   const listRef = useRef<FlatList<Verse>>(null);
   const restoredPosition = useRef(false);
   const positionRef = useRef({ params, isLoading, restoredPosition: false });
@@ -137,13 +141,40 @@ export default function QuranReaderScreen(): React.JSX.Element {
   }, [loadAttempt, params.surahId]);
 
   useEffect(() => {
+    let isActive = true;
+    setBengaliMeanings({});
+    setTranslationError(false);
+
+    fetchBengaliTranslation(params.surahId)
+      .then(translations => {
+        if (isActive) {
+          setBengaliMeanings(translations);
+        }
+      })
+      .catch(() => {
+        if (isActive) {
+          setTranslationError(true);
+        }
+      });
+
+    return () => {
+      isActive = false;
+    };
+  }, [params.surahId, translationAttempt]);
+
+  useEffect(() => {
     const frame = requestAnimationFrame(restoreReadingPosition);
     return () => cancelAnimationFrame(frame);
   }, [restoreReadingPosition]);
 
   const renderVerse = ({ item }: { item: Verse }) => (
     <View style={styles.verseRow}>
-      <Text style={styles.verseText}>{item.text}</Text>
+      <View style={styles.verseContent}>
+        <Text style={styles.verseText}>{item.text}</Text>
+        {bengaliMeanings[item.number] ? (
+          <Text style={styles.bengaliMeaning}>{bengaliMeanings[item.number]}</Text>
+        ) : null}
+      </View>
       <View style={styles.verseNumber}>
         <Text style={styles.verseNumberText}>{item.number}</Text>
       </View>
@@ -198,6 +229,22 @@ export default function QuranReaderScreen(): React.JSX.Element {
               <Text style={styles.versesHeadingText}>Verses</Text>
               <Text style={styles.versesCount}>{verses.length}</Text>
             </View>
+            <Text style={styles.translationCredit}>
+              বাংলা অর্থ: Rowwad Translation Center · v1.1.2 · QuranEnc.com
+            </Text>
+            {translationError && !isLoading && verses.length > 0 ? (
+              <View style={styles.translationRetryRow}>
+                <Text style={styles.translationErrorText}>
+                  Could not load Bengali meaning.
+                </Text>
+                <TouchableOpacity
+                  accessibilityRole="button"
+                  onPress={() => setTranslationAttempt(attempt => attempt + 1)}
+                >
+                  <Text style={styles.translationRetryText}>Retry</Text>
+                </TouchableOpacity>
+              </View>
+            ) : null}
           </>
         }
         ListEmptyComponent={
@@ -302,13 +349,43 @@ const createStyles = (colors: AppColors, arabicFontSize: number) => StyleSheet.c
     borderBottomWidth: 1,
     borderBottomColor: colors.border,
   },
-  verseText: {
+  verseContent: {
     flex: 1,
+  },
+  verseText: {
     color: colors.textSecondary,
     fontSize: arabicFontSize,
     lineHeight: Math.round(arabicFontSize * 1.9),
     textAlign: 'right',
     writingDirection: 'rtl',
+  },
+  bengaliMeaning: {
+    color: colors.text,
+    fontSize: FONT_SIZE.body,
+    lineHeight: Math.round(FONT_SIZE.body * 1.7),
+    textAlign: 'left',
+    marginTop: 12,
+  },
+  translationCredit: {
+    color: colors.textMuted,
+    fontSize: FONT_SIZE.tiny,
+    marginTop: -2,
+    marginBottom: 12,
+  },
+  translationRetryRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingVertical: 8,
+  },
+  translationErrorText: {
+    color: colors.textMuted,
+    fontSize: FONT_SIZE.secondary,
+  },
+  translationRetryText: {
+    color: colors.accent,
+    fontSize: FONT_SIZE.secondary,
+    fontWeight: FONT_WEIGHT.bold,
   },
   verseNumber: {
     width: 32,
