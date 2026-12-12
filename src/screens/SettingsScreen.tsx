@@ -206,8 +206,8 @@ export default function SettingsScreen(): React.JSX.Element {
           <SettingRow
             icon="📖"
             title="Translation"
-            subtitle="English"
-            onPress={() => showComingSoon('Translation')}
+            subtitle="Bangla meaning in Quran reader"
+            right={<Text style={styles.rowValue}>বাংলা</Text>}
           />
 
           <View style={styles.separator} />
@@ -408,6 +408,12 @@ const createStyles = (colors: AppColors) => StyleSheet.create({
     fontSize: FONT_SIZE.caption,
     color: colors.textMuted,
     marginTop: 3,
+  },
+
+  rowValue: {
+    color: colors.accent,
+    fontSize: FONT_SIZE.secondary,
+    fontWeight: FONT_WEIGHT.bold,
   },
 
   fontSizeControl: {
